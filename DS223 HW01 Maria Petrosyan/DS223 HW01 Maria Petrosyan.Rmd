@@ -1,0 +1,113 @@
+---
+title: "Homework 1"
+author: "Maria Petrosyan"
+date: "2026-03-08"
+output:
+  pdf_document: default
+  html_document: default
+---
+
+```{r}
+zillow <- data.frame(
+  year = 2010:2025,
+  users_raw = c(12666, 23507, 34535, 54358, 76713, 123658, 140141,
+                151, 157, 173, 201, 198, 198, 194, 204, 221),
+  unit = c(rep("thousand", 7), rep("million", 9))
+)
+
+# convert all values to millions
+zillow$users_million <- ifelse(zillow$unit == "thousand",
+                               zillow$users_raw / 1000,
+                               zillow$users_raw)
+
+# create time index
+zillow$t <- 1:nrow(zillow)
+
+zillow
+```
+
+
+```{r}
+bass_F <- function(t, p, q) {
+  (1 - exp(-(p + q) * t)) / (1 + (q / p) * exp(-(p + q) * t))
+}
+```
+
+```{r}
+bass_fit <- nls(
+  users_million ~ M * bass_F(t, p, q),
+  data = zillow,
+  start = list(M = 250, p = 0.03, q = 0.30),
+  algorithm = "port",
+  lower = c(M = max(zillow$users_million) + 1, p = 0.0001, q = 0.0001)
+)
+
+summary(bass_fit)
+coef(bass_fit)
+```
+```{r}
+params <- coef(bass_fit)
+
+M_hat <- params["M"]
+p_hat <- params["p"]
+q_hat <- params["q"]
+
+zillow$predicted_users <- M_hat * bass_F(zillow$t, p_hat, q_hat)
+
+zillow
+```
+```{r}
+plot(zillow$year, zillow$users_million,
+     pch = 19,
+     xlab = "Year",
+     ylab = "Monthly unique users (millions)",
+     main = "Zillow diffusion proxy and Bass model fit")
+
+lines(zillow$year, zillow$predicted_users, lwd = 2)
+```
+
+```{r}
+zillow$new_adopters <- c(zillow$predicted_users[1],
+                         diff(zillow$predicted_users))
+
+zillow
+```
+
+```{r}
+barplot(zillow$new_adopters,
+        names.arg = zillow$year,
+        las = 2,
+        ylab = "Estimated adopters (millions)",
+        main = "Estimated Zillow adopters by year")
+```
+```{r}
+M_zown <- 15   # assumed market potential in millions
+future_t <- 1:15
+
+zown_cumulative <- M_zown * bass_F(future_t, p_hat, q_hat)
+zown_new <- c(zown_cumulative[1], diff(zown_cumulative))
+
+zown_pred <- data.frame(
+  period = future_t,
+  cumulative_adopters_million = zown_cumulative,
+  new_adopters_million = zown_new
+)
+
+zown_pred
+```
+```{r}
+plot(zown_pred$period, zown_pred$cumulative_adopters_million,
+     type = "l",
+     lwd = 2,
+     xlab = "Period",
+     ylab = "Cumulative adopters (millions)",
+     main = "Predicted diffusion path of Zown")
+```
+```{r}
+barplot(zown_pred$new_adopters_million,
+        names.arg = zown_pred$period,
+        las = 2,
+        ylab = "New adopters (millions)",
+        main = "Estimated Zown adopters by period")
+```
+
